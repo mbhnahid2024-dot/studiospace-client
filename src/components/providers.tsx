@@ -3,6 +3,7 @@
 import { ThemeProvider, useTheme } from "next-themes";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/context/auth-context";
+import { WishlistProvider } from "@/context/wishlist-context";
 
 function AppToaster() {
   const { resolvedTheme } = useTheme();
@@ -24,7 +25,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       enableSystem
       disableTransitionOnChange
     >
-      <AuthProvider>{children}</AuthProvider>
+      <AuthProvider>
+        <WishlistProvider>{children}</WishlistProvider>
+      </AuthProvider>
       <AppToaster />
     </ThemeProvider>
   );
