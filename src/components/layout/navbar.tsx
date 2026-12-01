@@ -6,12 +6,15 @@ import { toast } from "sonner";
 import {
   CalendarCheck,
   Heart,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
   PlusCircle,
   Store,
 } from "lucide-react";
+import { useState } from "react";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,7 +38,6 @@ import { Logo } from "@/components/shared/logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { useAuth } from "@/context/auth-context";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
 
 const NAV = [
   { href: "/", label: "Home" },
@@ -49,6 +51,7 @@ const MENU = [
   { href: "/add-studio", label: "Add New Studio", icon: PlusCircle },
   { href: "/my-listings", label: "My Studio Listings", icon: Store },
   { href: "/my-bookings", label: "My Bookings", icon: CalendarCheck },
+  { href: "/host-requests", label: "Booking Requests", icon: Inbox },
   { href: "/saved", label: "Saved Studios", icon: Heart },
 ];
 
@@ -131,6 +134,7 @@ export function Navbar() {
                     </Avatar>
                   </button>
                 </DropdownMenuTrigger>
+
                 <DropdownMenuContent align="end" className="w-60">
                   <DropdownMenuLabel className="font-normal">
                     <p className="truncate text-sm font-semibold">
@@ -140,7 +144,9 @@ export function Navbar() {
                       {user.email}
                     </p>
                   </DropdownMenuLabel>
+
                   <DropdownMenuSeparator />
+
                   {MENU.map(({ href, label, icon: Icon }) => (
                     <DropdownMenuItem key={href} asChild>
                       <Link href={href} className="cursor-pointer">
@@ -148,7 +154,9 @@ export function Navbar() {
                       </Link>
                     </DropdownMenuItem>
                   ))}
+
                   <DropdownMenuSeparator />
+
                   <DropdownMenuItem
                     onSelect={handleLogout}
                     className="cursor-pointer text-destructive focus:text-destructive"
@@ -181,6 +189,7 @@ export function Navbar() {
                 <Menu className="size-5" />
               </Button>
             </SheetTrigger>
+
             <SheetContent side="right" className="w-[300px] overflow-y-auto">
               <SheetHeader>
                 <SheetTitle className="sr-only">Menu</SheetTitle>
@@ -189,6 +198,7 @@ export function Navbar() {
                 </SheetDescription>
                 <Logo />
               </SheetHeader>
+
               <nav
                 aria-label="Mobile"
                 className="flex flex-col gap-1 px-4 pb-6"
@@ -226,6 +236,7 @@ export function Navbar() {
                           {initials(user.name)}
                         </AvatarFallback>
                       </Avatar>
+
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold">
                           {user.name}
@@ -235,6 +246,7 @@ export function Navbar() {
                         </p>
                       </div>
                     </div>
+
                     {MENU.map(({ href, label, icon: Icon }) => (
                       <Link
                         key={href}
@@ -245,6 +257,7 @@ export function Navbar() {
                         <Icon className="size-4" /> {label}
                       </Link>
                     ))}
+
                     <button
                       onClick={handleLogout}
                       className="flex items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-destructive hover:bg-muted"
@@ -261,6 +274,7 @@ export function Navbar() {
                     >
                       <Link href="/login">Login</Link>
                     </Button>
+
                     <Button asChild onClick={() => setOpen(false)}>
                       <Link href="/register">Register</Link>
                     </Button>
