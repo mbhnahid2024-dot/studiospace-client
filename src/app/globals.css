@@ -121,3 +121,11 @@
     padding-inline: 2rem;
   }
 }
+
+/* Swiper theme */
+:root {
+  --swiper-theme-color: #ffffff;
+  --swiper-navigation-size: 22px;
+  --swiper-pagination-bullet-inactive-color: #ffffff;
+  --swiper-pagination-bullet-inactive-opacity: 0.55;
+}
