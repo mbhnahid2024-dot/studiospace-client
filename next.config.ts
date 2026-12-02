@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
-// Backend Express server
-const API_URL = process.env.API_URL ?? "http://localhost:8000";
+const API_URL = (process.env.API_URL ?? "http://localhost:8000")
+  .trim()
+  .replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   images: {
@@ -13,10 +14,6 @@ const nextConfig: NextConfig = {
       {
         source: "/api/:path*",
         destination: `${API_URL}/api/:path*`,
-      },
-      {
-        source: "/uploads/:path*",
-        destination: `${API_URL}/uploads/:path*`,
       },
     ];
   },
