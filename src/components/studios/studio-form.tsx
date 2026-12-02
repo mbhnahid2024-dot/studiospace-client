@@ -39,6 +39,45 @@ interface Props {
   onSubmit: (p: StudioPayload) => Promise<void>;
 }
 
+const MAX_IMAGES = 6;
+const MAX_DIMENSION = 1600; // px, longest side
+const JPEG_QUALITY = 0.82;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // stay under Vercel's 4.5 MB limit
+
+/** Resize + convert to JPEG in the browser so uploads stay small. */
+async function compressImage(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1,
+      MAX_DIMENSION / Math.max(bitmap.width, bitmap.height),
+    );
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
+    );
+    if (!blob) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    // Browser could not decode it; fall back to the original file
+    return file;
+  }
+}
+
 function Field({
   label,
   error,
@@ -97,23 +136,62 @@ export function StudioForm({
     } catch {
       return void toast.error("Enter a valid image URL.");
     }
-    if (images.length >= 6)
-      return void toast.error("You can add up to 6 images.");
+    if (images.length >= MAX_IMAGES)
+      return void toast.error(`You can add up to ${MAX_IMAGES} images.`);
     setImages((p) => [...p, urlInput]);
     setUrlInput("");
   }
 
-  async function upload(file: File | undefined) {
-    if (!file) return;
-    if (images.length >= 6)
-      return void toast.error("You can add up to 6 images.");
+  async function upload(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+
+    const slots = MAX_IMAGES - images.length;
+    if (slots <= 0)
+      return void toast.error(`You can add up to ${MAX_IMAGES} images.`);
+
+    const files = Array.from(fileList).slice(0, slots);
+    if (fileList.length > slots) {
+      toast.message(`Only ${slots} more image(s) can be added.`);
+    }
+
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const r = await api.post<{ url: string }>("/uploads", fd);
-      setImages((p) => [...p, r.url]);
-      toast.success("Image uploaded.");
+      const uploaded: string[] = [];
+
+      // One request per image keeps every request under Vercel's body limit
+      for (const original of files) {
+        if (!original.type.startsWith("image/")) {
+          toast.error(`${original.name} is not an image.`);
+          continue;
+        }
+
+        const file = await compressImage(original);
+
+        if (file.size > MAX_UPLOAD_BYTES) {
+          toast.error(`${original.name} is too large even after compression.`);
+          continue;
+        }
+
+        const fd = new FormData();
+        fd.append("images", file); // must match upload.array("images") on the server
+
+        // Server responds with data: [{ url, originalName, size, mimeType }]
+        const result = await api.post<{ url: string }[]>("/uploads", fd);
+        const url = result?.[0]?.url;
+
+        if (!url)
+          throw new Error("Upload succeeded but no image URL returned.");
+        uploaded.push(url);
+      }
+
+      if (uploaded.length > 0) {
+        setImages((p) => [...p, ...uploaded]);
+        toast.success(
+          uploaded.length === 1
+            ? "Image uploaded."
+            : `${uploaded.length} images uploaded.`,
+        );
+      }
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -234,7 +312,7 @@ export function StudioForm({
       </div>
 
       <div className="space-y-3">
-        <Label>Images (up to 6)</Label>
+        <Label>Images (up to {MAX_IMAGES})</Label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             value={urlInput}
@@ -252,14 +330,18 @@ export function StudioForm({
               ) : (
                 <ImagePlus className="size-4" />
               )}{" "}
-              Upload
+              {uploading ? "Uploading…" : "Upload"}
               <input
                 type="file"
                 accept="image/*"
+                multiple
+                disabled={uploading}
                 className="sr-only"
                 onChange={(e) => {
-                  upload(e.target.files?.[0]);
-                  e.target.value = "";
+                  const input = e.currentTarget;
+                  void upload(input.files).finally(() => {
+                    input.value = "";
+                  });
                 }}
               />
             </label>
