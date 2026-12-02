@@ -279,7 +279,7 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
             {images.map((src, i) => (
               <div
                 key={src + i}
-                className="group relative aspect-[4/3] overflow-hidden rounded-xl border"
+                className="group relative aspect-4/3 overflow-hidden rounded-xl border"
               >
                 <SafeImage src={src} alt={`Photo ${i + 1}`} />
 
