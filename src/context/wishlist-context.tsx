@@ -24,19 +24,27 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+
   const [ids, setIds] = useState<Set<string>>(new Set());
   const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (loading) return;
-    if (!userId) {
-      setIds(new Set());
-      return;
-    }
+    if (loading || !userId) return;
+
+    let active = true;
+
     api
       .get<string[]>("/wishlist/ids")
-      .then((list) => setIds(new Set(list)))
+      .then((list) => {
+        if (active) {
+          setIds(new Set(list));
+        }
+      })
       .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
   }, [loading, userId]);
 
   const toggle = useCallback(
@@ -46,24 +54,33 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
         router.push(`/login?next=${encodeURIComponent(pathname)}`);
         return;
       }
+
       const wasSaved = ids.has(studioId);
+
       const apply = (saved: boolean) =>
         setIds((prev) => {
           const next = new Set(prev);
+
           if (saved) next.add(studioId);
           else next.delete(studioId);
+
           return next;
         });
 
-      apply(!wasSaved); // optimistic update
+      apply(!wasSaved);
+
       try {
-        if (wasSaved) await api.del(`/wishlist/${studioId}`);
-        else await api.post(`/wishlist/${studioId}`);
+        if (wasSaved) {
+          await api.del(`/wishlist/${studioId}`);
+        } else {
+          await api.post(`/wishlist/${studioId}`);
+        }
+
         toast.success(
           wasSaved ? "Removed from saved studios." : "Saved to your wishlist.",
         );
       } catch (e) {
-        apply(wasSaved); // roll back
+        apply(wasSaved);
         toast.error(errorMessage(e));
       }
     },
@@ -71,9 +88,13 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ isSaved: (id: string) => ids.has(id), toggle }),
+    () => ({
+      isSaved: (id: string) => ids.has(id),
+      toggle,
+    }),
     [ids, toggle],
   );
+
   return (
     <WishlistContext.Provider value={value}>
       {children}
@@ -83,7 +104,10 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
 export function useWishlist() {
   const ctx = useContext(WishlistContext);
-  if (!ctx)
+
+  if (!ctx) {
     throw new Error("useWishlist must be used inside <WishlistProvider>");
+  }
+
   return ctx;
 }
