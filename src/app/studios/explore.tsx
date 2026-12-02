@@ -31,18 +31,41 @@ interface StudioItem {
   city?: string;
 }
 
-export const toArray = (response: any): StudioItem[] => {
-  if (Array.isArray(response)) return response;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isStudioItem(value: unknown): value is StudioItem {
+  if (!isRecord(value)) return false;
+
+  return typeof value._id === "string" || typeof value.id === "string";
+}
+
+export const toArray = (response: unknown): StudioItem[] => {
+  if (Array.isArray(response)) {
+    return response.filter(isStudioItem).map((item) => ({
+      ...item,
+      _id: item._id || (item as StudioItem & { id?: string }).id || "",
+    }));
+  }
+
+  if (!isRecord(response)) return [];
+
+  const nestedData = response.data;
 
   const data =
-    response?.studios ??
-    response?.data?.studios ??
-    response?.data ??
-    response?.items ??
-    response?.results ??
+    response.studios ??
+    (isRecord(nestedData) ? (nestedData.studios ?? nestedData) : nestedData) ??
+    response.items ??
+    response.results ??
     [];
 
-  return Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) return [];
+
+  return data.filter(isStudioItem).map((item) => ({
+    ...item,
+    _id: item._id || (item as StudioItem & { id?: string }).id || "",
+  }));
 };
 
 export default function Explore() {
@@ -77,10 +100,10 @@ export default function Explore() {
           throw new Error(`Unable to load studios. Error ${response.status}`);
         }
 
-        const result = await response.json();
+        const result: unknown = await response.json();
 
         setStudios(toArray(result));
-      } catch (err) {
+      } catch (err: unknown) {
         if (err instanceof Error && err.name !== "AbortError") {
           setError(err.message);
         }
@@ -137,6 +160,7 @@ export default function Explore() {
         <div className="mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {studios.map((studio) => {
             const title = studio.title ?? studio.name ?? "Untitled Studio";
+
             const price = studio.hourlyRate ?? studio.pricePerHour;
 
             const location =

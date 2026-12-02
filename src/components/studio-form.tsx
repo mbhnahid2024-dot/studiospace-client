@@ -12,13 +12,41 @@ const CATEGORIES = [
   "Art Workshop",
 ];
 
-type Props = { mode?: "create" | "edit"; initialData?: any };
+type StudioData = {
+  _id?: string;
+  name?: string;
+  title?: string;
+  category?: string;
+  description?: string;
+  pricePerHour?: number | string;
+  location?: string | { city?: string };
+  city?: string;
+  images?: string[];
+  image?: string;
+};
+
+type Props = {
+  mode?: "create" | "edit";
+  initialData?: StudioData;
+};
+
+type FormData = {
+  name: string;
+  category: string;
+  description: string;
+  pricePerHour: number | string;
+  city: string;
+};
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
 
 export default function StudioForm({ mode = "create", initialData }: Props) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<FormData>({
     name: initialData?.name ?? initialData?.title ?? "",
     category: initialData?.category ?? CATEGORIES[0],
     description: initialData?.description ?? "",
@@ -28,6 +56,7 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
         ? initialData.location
         : (initialData?.location?.city ?? initialData?.city ?? ""),
   });
+
   const [images, setImages] = useState<string[]>(
     initialData?.images?.length
       ? initialData.images
@@ -35,53 +64,72 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
         ? [initialData.image]
         : [],
   );
+
   const [urlInput, setUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof FormData, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+  };
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
+
     setUploading(true);
     setError("");
+
     try {
       const urls: string[] = [];
+
       for (const file of Array.from(files)) {
         const fd = new FormData();
-        fd.append("file", file); // server expects field name "file"
+        fd.append("file", file);
+
         const res = await fetch("/api/uploads", {
           method: "POST",
           body: fd,
           credentials: "include",
         });
-        if (!res.ok) throw new Error(`Upload failed (${res.status})`);
-        const json = await res.json();
+
+        if (!res.ok) {
+          throw new Error(`Upload failed (${res.status})`);
+        }
+
+        const json: { url: string } = await res.json();
         urls.push(json.url);
       }
+
       setImages((prev) => [...prev, ...urls]);
-    } catch (e: any) {
-      setError(e.message || "Upload failed");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Upload failed"));
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
+
+      if (fileRef.current) {
+        fileRef.current.value = "";
+      }
     }
   }
 
   function addUrl() {
     const u = urlInput.trim();
+
     if (!u) return;
+
     if (u.includes("google.com/imgres")) {
       setError(
         "That is a Google results link. Right-click the image and choose 'Copy image address'.",
       );
       return;
     }
+
     if (!/^https?:\/\//.test(u)) {
       setError("Image link must start with http:// or https://");
       return;
     }
+
     setError("");
     setImages((p) => [...p, u]);
     setUrlInput("");
@@ -89,16 +137,24 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
 
   const removeImage = (i: number) =>
     setImages((p) => p.filter((_, idx) => idx !== i));
+
   const makeCover = (i: number) =>
     setImages((p) => [p[i], ...p.filter((_, idx) => idx !== i)]);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (!form.name.trim()) return setError("Studio name is required");
-    if (images.length === 0) return setError("Add at least one image");
+
+    if (!form.name.trim()) {
+      return setError("Studio name is required");
+    }
+
+    if (images.length === 0) {
+      return setError("Add at least one image");
+    }
 
     setSaving(true);
+
     try {
       const payload = {
         name: form.name.trim(),
@@ -108,9 +164,11 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
         location: { city: form.city.trim() },
         images,
       };
-      const isEdit = mode === "edit" && initialData?._id;
+
+      const isEdit = mode === "edit" && Boolean(initialData?._id);
+
       const res = await fetch(
-        isEdit ? `/api/studios/${initialData._id}` : "/api/studios",
+        isEdit ? `/api/studios/${initialData!._id}` : "/api/studios",
         {
           method: isEdit ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
@@ -118,16 +176,30 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
           body: JSON.stringify(payload),
         },
       );
+
       if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
+        const j: { message?: string } = await res.json().catch(() => ({}));
+
         throw new Error(j.message || `Save failed (${res.status})`);
       }
-      const json = await res.json();
+
+      const json: {
+        studio?: { _id?: string };
+        data?: { _id?: string };
+        _id?: string;
+      } = await res.json();
+
       const saved = json.studio ?? json.data ?? json;
-      router.push(`/studios/${saved._id ?? initialData?._id}`);
+      const savedId = saved._id ?? initialData?._id;
+
+      if (!savedId) {
+        throw new Error("Studio saved, but its ID was not returned.");
+      }
+
+      router.push(`/studios/${savedId}`);
       router.refresh();
-    } catch (e: any) {
-      setError(e.message || "Something went wrong");
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, "Something went wrong"));
     } finally {
       setSaving(false);
     }
@@ -163,6 +235,7 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
             ))}
           </select>
         </div>
+
         <div>
           <label className="mb-1 block text-sm font-medium">
             Price per hour ($)
@@ -196,7 +269,6 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
         />
       </div>
 
-      {/* Images */}
       <div>
         <label className="mb-2 block text-sm font-medium">
           Photos (first one is the cover)
@@ -210,11 +282,13 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
                 className="group relative aspect-[4/3] overflow-hidden rounded-xl border"
               >
                 <SafeImage src={src} alt={`Photo ${i + 1}`} />
+
                 {i === 0 && (
                   <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white">
                     Cover
                   </span>
                 )}
+
                 <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/60 p-1.5 opacity-0 transition group-hover:opacity-100">
                   {i !== 0 ? (
                     <button
@@ -227,6 +301,7 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
                   ) : (
                     <span />
                   )}
+
                   <button
                     type="button"
                     onClick={() => removeImage(i)}
@@ -249,6 +324,7 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
             hidden
             onChange={(e) => uploadFiles(e.target.files)}
           />
+
           <button
             type="button"
             disabled={uploading}
@@ -257,13 +333,16 @@ export default function StudioForm({ mode = "create", initialData }: Props) {
           >
             {uploading ? "Uploading…" : "Upload images"}
           </button>
+
           <span className="text-sm text-neutral-400">or</span>
+
           <input
             className={`${input} max-w-xs`}
             placeholder="Paste direct image link"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
           />
+
           <button
             type="button"
             onClick={addUrl}
