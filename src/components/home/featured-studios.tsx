@@ -20,16 +20,31 @@ export function FeaturedStudios() {
 
   useEffect(() => {
     let active = true;
-    setError(null);
-    setStudios(null);
+
     api
       .get<Studio[]>("/studios/featured")
-      .then((d) => active && setStudios(d))
-      .catch((e) => active && setError(errorMessage(e)));
+      .then((data) => {
+        if (active) {
+          setStudios(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(errorMessage(err));
+        }
+      });
+
     return () => {
       active = false;
     };
   }, [attempt]);
+
+  const handleRetry = () => {
+    setError(null);
+    setStudios(null);
+    setAttempt((current) => current + 1);
+  };
 
   return (
     <section className="container-page py-20" aria-labelledby="featured-title">
@@ -52,12 +67,12 @@ export function FeaturedStudios() {
           title="We could not load studios"
           description={error}
           actionLabel="Try again"
-          onAction={() => setAttempt((n) => n + 1)}
+          onAction={handleRetry}
         />
       ) : studios === null ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <StudioCardSkeleton key={i} />
+          {Array.from({ length: 6 }).map((_, index) => (
+            <StudioCardSkeleton key={index} />
           ))}
         </div>
       ) : studios.length === 0 ? (
@@ -70,8 +85,8 @@ export function FeaturedStudios() {
         />
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {studios.map((s) => (
-            <StudioCard key={s._id} studio={s} />
+          {studios.map((studio) => (
+            <StudioCard key={studio._id} studio={studio} />
           ))}
         </div>
       )}
